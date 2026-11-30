@@ -1,4 +1,4 @@
-
+use super::lexer::*;
 pub struct Asm {
   source: String,
 }
@@ -10,160 +10,96 @@ impl Asm {
     }
   }
 }
-#[derive(PartialEq, Debug, Clone, Copy)]
-enum TokenType {
-  Unknown,
-  Identifier,
-  Comma,
-  HexLiteral,
-  Address,
-}
-
 #[derive(PartialEq, Debug)]
-struct Token {
-  token_type: TokenType,
-  start: usize,
-  length: usize,
-  string: String
-}
-impl Token {
-  pub fn new(token_type: TokenType, start: usize, length: usize, string: String) -> Self {
-    Self { token_type, start, length, string}
-  }
+pub enum Register {
+  A, F, B, C, D, E, H, L,
 }
 #[derive(PartialEq, Debug)]
-enum LexState {
- Idle, InProgress 
+pub enum Operand {
+  Imm8(u8)
 }
 #[derive(PartialEq, Debug)]
-struct Lexer {
-  pos: usize,
+pub enum Instruction {
+  Ld {
+    dest: Register,
+    src: Operand,
+  }
 }
-impl Lexer {
-  fn new () -> Self {
-    Self { pos: 0 }
-  }
-  fn is_end(self, source: &str) -> bool {
-    self.pos >= source.len()
-  }
-  fn peek(&mut self, source: &str) -> Option<char> {
-    source.chars().nth(self.pos)
-  }
-  fn chop(&mut self, source: &str) -> Option<char> {
-    let ch = self.peek(source);    
-    match ch {
-      Some(c) => self.pos += c.len_utf8(),
-      _ => {},
+pub struct Parser {
+  tokens: Vec<Token>,
+  pos: usize
+}
+#[derive(PartialEq)]
+enum ParseState {
+  Idle, InProgress
+}
+impl Parser {
+  fn new (opt_tokens: Option<Vec<Token>>) -> Self {
+    let mut tokens = Vec::new();
+    if let Some(val) = opt_tokens {
+      tokens = val;
     }
-    ch
+    Self {
+      tokens,
+      pos: 0
+    }
   }
-  fn tokenize(&mut self, src: &str)->Vec<Token> {
-    let mut tokens: Vec<Token> = Vec::new();
-    self.pos = 0;
-    let mut token_start = 0;
-    let mut token = String::new();
-    let mut state = LexState::Idle;
-    let mut token_type: Option<TokenType> = None; 
-    while let Some(ch) = self.peek(src) {
-      if state == LexState::Idle {
-        if ch.is_whitespace() { self.chop(src); continue; }
-        if ch == ',' {
-          state = LexState::InProgress;
-          token_type = Some(TokenType::Comma);
-          token_start = self.pos;
-        } else if ch == '$' {
-          state = LexState::InProgress;
-          token_type = Some(TokenType::Address);
-          token_start = self.pos;
-        }
-        else if ch.is_ascii_alphabetic() {
-          state = LexState::InProgress;
-          token_type = Some(TokenType::Identifier);
-          token_start = self.pos;
-        }
-      }
-      if state == LexState::InProgress {
-        if let Some(ref token_kind) = token_type {
-
-          if *token_kind == TokenType::Comma {
-            // token.push(ch);
-            self.chop(src);
-            tokens.push(Token::new(
-                *token_kind, 
-                token_start, 
-                1, 
-                ",".to_string()
-                ));
-            token.clear();
-            token_type = None;
-            state = LexState::Idle;
-            continue;
-          }
-
-          if *token_kind == TokenType::Identifier {
-            if let Some(peeked) = self.peek(src) {
-               while let Some(addr_ch) = self.peek(src) {
-                 if !addr_ch.is_alphanumeric() { 
-                   //self.chop(src);
-                    break; 
-                 } else {
-                   token.push(addr_ch);
-                   self.chop(src);
-                 }
-               }
-              tokens.push(Token::new(
-                  *token_kind, 
-                  token_start, 
-                  token.chars().count(), 
-                  token.clone()));
-              token_type = None;
-              token_start = self.pos;
-              state = LexState::Idle;
-              token = String::new();
-              continue;
-            }
-          }
-
-          if *token_kind == TokenType::Address {
-            self.chop(src);
-
-            while let Some(addr_ch) = self.peek(src) {
-              token.push(addr_ch);
-              self.chop(src);
-              if !addr_ch.is_alphanumeric() { break; }
-            }
-            tokens.push(Token::new(
-                *token_kind, 
-                token_start, 
-                token.chars().count(), 
-                token.clone()));
-            token_type = None;
-            state = LexState::Idle;
-            continue;
+  fn current(&self) -> Option<&Token> {
+    self.tokens.get(self.pos)
+  }
+  fn advance(&mut self) -> Option<&Token> {
+    let token = self.tokens.get(self.pos);
+    self.pos += 1;
+    token
+  }
+  fn peek(&self) -> Option<&Token> {
+    self.tokens.get(self.pos + 1)
+  }
+  pub fn parse (&mut self) -> Vec<Instruction> {
+    let mut instructions = Vec::new();
+    let state = ParseState::Idle;
+    while let Some(_) = self.peek() {
+      let token = self.advance().unwrap();
+      if state == ParseState::Idle {
+        let raw = token.string.to_lowercase();
+        if raw == "ld" {
+          let op1 = self.advance().unwrap().string.to_owned();
+          let _comma = self.advance().unwrap().string.to_owned();
+          let op2 = self.advance().unwrap().string.to_owned();
+          if op1.to_lowercase() == "a" {
+            let inst = Instruction::Ld {
+              dest: Register::A,
+              src:  Operand::Imm8(
+                u8::from_str_radix(&op2, 16)
+                .unwrap()
+              )
+            };
+            instructions.push(inst);
           }
         }
       }
-    }    
-    tokens
+    }
+    instructions    
   }
- }
+}
+
 
 #[cfg(test)]
 mod tests {
   use super::*;
 
   #[test]
-  fn test_lex_one_line_code() {
+  fn test_parser_one_line_code() {
     let source = "LD A, $FF";
     let mut lex = Lexer::new();
     let tokens = lex.tokenize(source);
+    let mut parser = Parser::new(Some(tokens));
+    let instructions = parser.parse();
     assert_eq!(
-      tokens,
+      instructions,
       vec![
-        Token::new(TokenType::Identifier, 0, 2, "LD".to_string()),
-        Token::new(TokenType::Identifier, 3, 1, "A".to_string()),
-        Token::new(TokenType::Comma, 4, 1, ",".to_string()),
-        Token::new(TokenType::Address, 6, 2, "FF".to_string()),
-      ]);
+      Instruction::Ld{dest: Register::A, src: Operand::Imm8(0xff)}
+      ]
+    );
   }
 }

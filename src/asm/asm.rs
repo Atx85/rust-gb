@@ -1,105 +1,54 @@
 use super::lexer::*;
+use super::parser::*;
 pub struct Asm {
   source: String,
 }
 
 impl Asm {
-  pub fn from_string(&mut self, source: String) -> Self {
+  pub fn from_string(source: &str) -> Self {
     Self {
-      source
+      source: (*source).to_string()
     }
   }
-}
-#[derive(PartialEq, Debug)]
-pub enum Register {
-  A, F, B, C, D, E, H, L,
-}
-#[derive(PartialEq, Debug)]
-pub enum Operand {
-  Imm8(u8)
-}
-#[derive(PartialEq, Debug)]
-pub enum Instruction {
-  Ld {
-    dest: Register,
-    src: Operand,
-  }
-}
-pub struct Parser {
-  tokens: Vec<Token>,
-  pos: usize
-}
-#[derive(PartialEq)]
-enum ParseState {
-  Idle, InProgress
-}
-impl Parser {
-  fn new (opt_tokens: Option<Vec<Token>>) -> Self {
-    let mut tokens = Vec::new();
-    if let Some(val) = opt_tokens {
-      tokens = val;
-    }
-    Self {
-      tokens,
-      pos: 0
-    }
-  }
-  fn current(&self) -> Option<&Token> {
-    self.tokens.get(self.pos)
-  }
-  fn advance(&mut self) -> Option<&Token> {
-    let token = self.tokens.get(self.pos);
-    self.pos += 1;
-    token
-  }
-  fn peek(&self) -> Option<&Token> {
-    self.tokens.get(self.pos + 1)
-  }
-  pub fn parse (&mut self) -> Vec<Instruction> {
-    let mut instructions = Vec::new();
-    let state = ParseState::Idle;
-    while let Some(_) = self.peek() {
-      let token = self.advance().unwrap();
-      if state == ParseState::Idle {
-        let raw = token.string.to_lowercase();
-        if raw == "ld" {
-          let op1 = self.advance().unwrap().string.to_owned();
-          let _comma = self.advance().unwrap().string.to_owned();
-          let op2 = self.advance().unwrap().string.to_owned();
-          if op1.to_lowercase() == "a" {
-            let inst = Instruction::Ld {
-              dest: Register::A,
-              src:  Operand::Imm8(
-                u8::from_str_radix(&op2, 16)
-                .unwrap()
-              )
-            };
-            instructions.push(inst);
+  pub fn encode(&mut self) -> Result<Vec<u8>, String> {
+    let mut lex = Lexer::new();
+    let tokens = lex.tokenize(&self.source);
+    let mut parser = Parser::new(Some(tokens));
+    let instructions = parser.parse();
+    let mut out = Vec::<u8>::new();
+    for instruction in &instructions {
+      match instruction {
+        Instruction::Ld { dest, src } => {
+          match dest {
+            Register::A => {
+              out.push(0x3e);
+              match src {
+                Operand::Imm8(val) => out.push(val.to_owned()),
+                // _ => panic!("[LD A] value not valid: {:?}", src)
+              }
+            },
+             _ => panic!("[LD] encountered unknown dest {:?}", dest)
           }
-        }
+        },
+        // _=>panic!("{:?}, encountered a new instruction!", instruction)
       }
     }
-    instructions    
+    Ok(out) 
+    // Err("decode is not implemented, yet".to_string()) 
   }
 }
-
 
 #[cfg(test)]
 mod tests {
   use super::*;
 
   #[test]
-  fn test_parser_one_line_code() {
+  fn test_asm_encode_single_line() {
     let source = "LD A, $FF";
-    let mut lex = Lexer::new();
-    let tokens = lex.tokenize(source);
-    let mut parser = Parser::new(Some(tokens));
-    let instructions = parser.parse();
-    assert_eq!(
-      instructions,
-      vec![
-      Instruction::Ld{dest: Register::A, src: Operand::Imm8(0xff)}
-      ]
-    );
+    let mut asm = Asm::from_string(source);
+    match asm.encode() {
+      Ok(val) => assert_eq!(val,vec![0x3eu8, 0xffu8]),
+      Err(_) => panic!("[TEST] decode failed at 'test_asm_decode_single_line'")
+    }
   }
 }

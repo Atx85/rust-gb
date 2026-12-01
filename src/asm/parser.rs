@@ -6,12 +6,13 @@ pub enum Register {
 }
 #[derive(PartialEq, Debug)]
 pub enum Operand {
+  Register(Register),
   Imm8(u8)
 }
 #[derive(PartialEq, Debug)]
 pub enum Instruction {
   Ld {
-    dest: Register,
+    dest: Operand,
     src: Operand,
   }
 }
@@ -58,7 +59,7 @@ impl Parser {
           let op2 = self.advance().unwrap().string.to_owned();
           if op1.to_lowercase() == "a" {
             let inst = Instruction::Ld {
-              dest: Register::A,
+              dest: Operand::Register(Register::A),
               src:  Operand::Imm8(
                 u8::from_str_radix(&op2, 16)
                 .unwrap()
@@ -87,7 +88,7 @@ mod tests {
     assert_eq!(
       instructions,
       vec![
-      Instruction::Ld{dest: Register::A, src: Operand::Imm8(0xff)}
+      Instruction::Ld{dest: Operand::Register(Register::A), src: Operand::Imm8(0xff)}
       ]
     );
   }

@@ -19,22 +19,27 @@ impl Asm {
     for instruction in &instructions {
       match instruction {
         Instruction::Ld { dest, src } => {
-          match dest {
-            Register::A => {
-              out.push(0x3e);
-              match src {
-                Operand::Imm8(val) => out.push(val.to_owned()),
-                // _ => panic!("[LD A] value not valid: {:?}", src)
-              }
-            },
-             _ => panic!("[LD] encountered unknown dest {:?}", dest)
-          }
+          encode_ld(dest, src, &mut out);
         },
         // _=>panic!("{:?}, encountered a new instruction!", instruction)
       }
     }
     Ok(out) 
-    // Err("decode is not implemented, yet".to_string()) 
+  }
+}
+
+fn encode_ld(dest: &Operand, src: &Operand, out: &mut Vec<u8>) {
+  match dest {
+    Operand::Register(Register::A) => {
+      out.push(0x3e);
+      match src {
+        Operand::Imm8(val) => {
+          out.push(*val);
+        },
+        _ => panic!("[LD A] value not valid: {:?}", src)
+      }
+    },
+    _ => panic!("[LD] encountered unknown dest {:?}", dest)
   }
 }
 

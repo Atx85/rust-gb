@@ -5,8 +5,7 @@ pub enum TokenType {
   Unknown,
   Identifier,
   Comma,
-  HexLiteral,
-  Address,
+  HexLiteral
 }
 
 #[derive(PartialEq, Debug)]
@@ -63,7 +62,7 @@ impl Lexer {
           token_start = self.pos;
         } else if ch == '$' {
           state = LexState::InProgress;
-          token_type = Some(TokenType::Address);
+          token_type = Some(TokenType::HexLiteral);
           token_start = self.pos;
         }
         else if ch.is_ascii_alphabetic() {
@@ -93,8 +92,7 @@ impl Lexer {
           if *token_kind == TokenType::Identifier {
             if let Some(peeked) = self.peek(src) {
                while let Some(addr_ch) = self.peek(src) {
-                 if !addr_ch.is_alphanumeric() { 
-                   //self.chop(src);
+                 if !addr_ch.is_ascii_alphabetic() { 
                     break; 
                  } else {
                    token.push(addr_ch);
@@ -114,13 +112,15 @@ impl Lexer {
             }
           }
 
-          if *token_kind == TokenType::Address {
+          if *token_kind == TokenType::HexLiteral {
             self.chop(src);
 
             while let Some(addr_ch) = self.peek(src) {
-              token.push(addr_ch);
-              self.chop(src);
-              if !addr_ch.is_alphanumeric() { break; }
+              if !addr_ch.is_ascii_hexdigit() { break; }
+              else {
+                token.push(addr_ch);
+                self.chop(src);
+              }
             }
             tokens.push(Token::new(
                 *token_kind, 
@@ -129,6 +129,7 @@ impl Lexer {
                 token.clone()));
             token_type = None;
             state = LexState::Idle;
+            token.clear();
             continue;
           }
         }
@@ -153,7 +154,43 @@ mod tests {
         Token::new(TokenType::Identifier, 0, 2, "LD".to_string()),
         Token::new(TokenType::Identifier, 3, 1, "A".to_string()),
         Token::new(TokenType::Comma, 4, 1, ",".to_string()),
-        Token::new(TokenType::Address, 6, 2, "FF".to_string()),
+        Token::new(TokenType::HexLiteral, 6, 2, "FF".to_string()),
       ]);
+  }
+  #[test]
+  fn test_lex_multi_line_code() {
+    /*
+      0x06,0x42,
+      0x0E,0x42,
+      0x16,0x42,
+      0x1E,0x42,
+      0x26,0x42,
+      0x2E,0x42,
+      0x3E,0x42,
+    */
+    let source = "
+    LD B, $41
+    LD C, $42
+    LD D, $43
+    LD E, $44
+    LD H, $45
+    LD L, $46
+    LD A, $47
+    ";
+    let mut lex = Lexer::new();
+    let tokens = lex.tokenize(source);
+    let expected_regs = ["B", "C", "D", "E", "H", "L", "A"];
+    // Each line in `source` is 14 bytes: "\n    LD X, $42"
+    // Line 0 starts at byte index 5 (after "\n    ")
+    for (i, chunk) in tokens.chunks_exact(4).enumerate() {
+      let reg = expected_regs[i];
+      let base = 5 + i * 14;
+      assert_eq!(chunk[0], Token::new(TokenType::Identifier, base, 2, "LD".to_string()));
+      assert_eq!(chunk[1], Token::new(TokenType::Identifier, base + 3, 1, reg.to_string()));
+      assert_eq!(chunk[2], Token::new(TokenType::Comma, base + 4, 1, ",".to_string()));
+      assert_eq!(chunk[3], Token::new(TokenType::HexLiteral, base + 6, 2, format!("{}", 41 + i).to_string()));
+    }
+
+    assert_eq!(tokens.len(), 28);
   }
 }

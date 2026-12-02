@@ -115,8 +115,6 @@ impl Cpu {
         let c = ((sp & 0xff) + (offset as u16)) > 0xff;
         self.set_flag(Flag::H, h) ;
         self.set_flag(Flag::C, c);
-        // sp = 0x001, r8=0x0f HL = 0x0010 h:1, c 0
-        // sp=0x00f0, r8 = 0x20, HL = 0x0110 h:0 c:1
       },
       Inst::LD_A16_SP(addr) => {
         self.write_word(addr, self.sp);

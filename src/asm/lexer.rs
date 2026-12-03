@@ -6,8 +6,11 @@ pub enum TokenType {
   Identifier,
   Comma,
   HexLiteral,
+  DecLiteral,
   SBracketOpen,
-  SBracketClose
+  SBracketClose,
+  Plus,
+  Minus
 }
 
 #[derive(PartialEq, Debug, Clone)]
@@ -59,25 +62,25 @@ impl Lexer {
       if state == LexState::Idle {
         if ch.is_whitespace() { self.chop(src); continue; }
         if ch == ',' {
-          state = LexState::InProgress;
           token_type = Some(TokenType::Comma);
-          token_start = self.pos;
         } else if ch == '$' {
-          state = LexState::InProgress;
           token_type = Some(TokenType::HexLiteral);
-          token_start = self.pos;
         } else if ch == '[' {
-          state = LexState::InProgress;
           token_type = Some(TokenType::SBracketOpen);
-          token_start = self.pos;
         } else if ch == ']' {
-          state = LexState::InProgress;
           token_type = Some(TokenType::SBracketClose);
-          token_start = self.pos;
-        }
-        else if ch.is_ascii_alphabetic() {
-          state = LexState::InProgress;
+        } else if ch == '+' {
+          token_type = Some(TokenType::Plus);
+        } else if ch == '-' {
+          token_type = Some(TokenType::Minus);
+        } else if ch.is_ascii_alphabetic() {
           token_type = Some(TokenType::Identifier);
+        } else if ch.is_ascii_digit() {
+          token_type = Some(TokenType::DecLiteral);
+        }
+
+        if token_type != None {
+          state = LexState::InProgress;
           token_start = self.pos;
         }
 
@@ -119,6 +122,34 @@ impl Lexer {
                 token_start, 
                 1, 
                 "]".to_string()
+                ));
+            token.clear();
+            token_type = None;
+            state = LexState::Idle;
+            continue;
+          }
+
+          if *token_kind == TokenType::Plus {
+            self.chop(src);
+            tokens.push(Token::new(
+                *token_kind, 
+                token_start, 
+                1, 
+                "+".to_string()
+                ));
+            token.clear();
+            token_type = None;
+            state = LexState::Idle;
+            continue;
+          }
+
+          if *token_kind == TokenType::Minus {
+            self.chop(src);
+            tokens.push(Token::new(
+                *token_kind, 
+                token_start, 
+                1, 
+                "-".to_string()
                 ));
             token.clear();
             token_type = None;
@@ -170,6 +201,28 @@ impl Lexer {
             token.clear();
             continue;
           }
+          if *token_kind == TokenType::DecLiteral {
+            while let Some(addr_ch) = self.peek(src) {
+              if !addr_ch.is_ascii_digit() { break; }
+              else {
+                token.push(addr_ch);
+                self.chop(src);
+              }
+            }
+            tokens.push(Token::new(
+                *token_kind, 
+                token_start, 
+                token.chars().count(), 
+                token.clone()));
+            token_type = None;
+            state = LexState::Idle;
+            token.clear();
+            continue;
+          }
+
+
+
+
         }
       }
     }    
@@ -180,6 +233,41 @@ impl Lexer {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn test_lex_8_bit_offset() {
+    let source = "LD HL, SP + $8";
+    let mut lex = Lexer::new();
+    let tokens = lex.tokenize(source);
+    assert_eq!(tokens[0], Token::new(TokenType::Identifier, 0, 2, "LD".to_string()));
+    assert_eq!(tokens[1], Token::new(TokenType::Identifier, 3, 2, "HL".to_string()));
+    assert_eq!(tokens[2], Token::new(TokenType::Comma, 5, 1, ",".to_string()));
+    assert_eq!(tokens[3], Token::new(TokenType::Identifier, 7, 2, "SP".to_string()));
+    assert_eq!(tokens[4], Token::new(TokenType::Plus, 10, 1, "+".to_string()));
+    assert_eq!(tokens[5], Token::new(TokenType::HexLiteral, 12, 1, "8".to_string()));
+
+    let source = "LD HL, SP + 8";
+    let mut lex = Lexer::new();
+    let tokens = lex.tokenize(source);
+    assert_eq!(tokens[0], Token::new(TokenType::Identifier, 0, 2, "LD".to_string()));
+    assert_eq!(tokens[1], Token::new(TokenType::Identifier, 3, 2, "HL".to_string()));
+    assert_eq!(tokens[2], Token::new(TokenType::Comma, 5, 1, ",".to_string()));
+    assert_eq!(tokens[3], Token::new(TokenType::Identifier, 7, 2, "SP".to_string()));
+    assert_eq!(tokens[4], Token::new(TokenType::Plus, 10, 1, "+".to_string()));
+    assert_eq!(tokens[5], Token::new(TokenType::DecLiteral, 12, 1, "8".to_string()));
+
+ 
+    let source = "LD HL, SP - $12";
+    let mut lex = Lexer::new();
+    let tokens = lex.tokenize(source);
+    assert_eq!(tokens[0], Token::new(TokenType::Identifier, 0, 2, "LD".to_string()));
+    assert_eq!(tokens[1], Token::new(TokenType::Identifier, 3, 2, "HL".to_string()));
+    assert_eq!(tokens[2], Token::new(TokenType::Comma, 5, 1, ",".to_string()));
+    assert_eq!(tokens[3], Token::new(TokenType::Identifier, 7, 2, "SP".to_string()));
+    assert_eq!(tokens[4], Token::new(TokenType::Minus, 10, 1, "-".to_string()));
+    assert_eq!(tokens[5], Token::new(TokenType::HexLiteral, 12, 2, "12".to_string()));
+ 
+
+  }
   #[test]
   fn test_lex_indirect_adddressing() {
     let source = "LD [HL], $42";

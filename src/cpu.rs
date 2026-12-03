@@ -304,15 +304,16 @@ mod tests {
     let mut cpu = Cpu::init();
     let mut regs: Vec<(Reg, u8)> = Vec::new();
     let mut bus = Bus::new();
-    let program = [
-      0x06,0x42,
-      0x0E,0x42,
-      0x16,0x42,
-      0x1E,0x42,
-      0x26,0x42,
-      0x2E,0x42,
-      0x3E,0x42,
-   ];
+    let program = Asm::from_string("
+      LD B, $42
+      LD C, $42
+      LD D, $42
+      LD E, $42
+      LD H, $42
+      LD L, $42
+      LD A, $42
+    ").encode().unwrap();
+
     bus.load_program(&program, 0x0100);
     regs.push((Reg::B, 0x06));
     regs.push((Reg::C, 0x0E));
@@ -357,6 +358,7 @@ mod tests {
     ];
     let mut  cpu = Cpu::init();
     let mut bus = Bus::new();
+    // LD HL, SP + $08
     let program = [
       0xf8,0x00,
       0xf8,0x01,

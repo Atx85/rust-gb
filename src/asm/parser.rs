@@ -4,8 +4,25 @@ use super::lexer::*;
 pub enum Register {
   A, F, B, C, D, E, H, L,
 }
-
+#[derive(PartialEq, Debug, Clone)]
+pub enum Register16 {
+  BC, DE, HL, SP, AF
+}
+ 
 use std::str::FromStr; // woah
+impl FromStr for Register16 {
+  type Err = String;
+  fn from_str(s: &str) -> Result<Self, Self::Err> {
+    match s.to_ascii_uppercase().as_str() {
+      "BC" => Ok(Register16::BC),
+      "DE" => Ok(Register16::DE),
+      "HL" => Ok(Register16::HL),
+      "SP" => Ok(Register16::SP),
+      "AF" => Ok(Register16::AF),
+      _ => Err(format!("Unknown register: {}", s)),
+    }
+  }
+}                      
 impl FromStr for Register {
   type Err = String;
   fn from_str(s: &str) -> Result<Self, Self::Err> {
@@ -25,7 +42,8 @@ impl FromStr for Register {
 #[derive(PartialEq, Debug)]
 pub enum Operand {
   Register(Register),
-  Imm8(u8)
+  Imm8(u8),
+  Indirect(Register16),
 }
 #[derive(PartialEq, Debug)]
 pub enum Instruction {
@@ -64,6 +82,28 @@ impl Parser {
   fn peek(&self) -> Option<&Token> {
     self.tokens.get(self.pos + 1)
   }
+  fn matches(token: &Token, kind: TokenType) -> bool {
+    token.token_type == kind
+  }
+  fn parse_indirect(&mut self) -> Result<Operand, String> {
+    let mut inner_tokens = Vec::new();
+    while let Some(tok) = self.advance().cloned() {
+        if Self::matches(&tok, TokenType::SBracketClose) {
+          break; 
+        }
+        inner_tokens.push(tok);
+    }
+
+    if inner_tokens.len() == 1 {
+      let tok = &inner_tokens[0];
+      if Self::matches(&tok, TokenType::Identifier) {
+        let reg = tok.string.parse()?;
+        return Ok(Operand::Indirect(reg));
+      }
+    }
+
+    Err(format!("Could not parse indirect value [{}]", inner_tokens.len()))
+  }
   pub fn parse (&mut self) -> Vec<Instruction> {
     let mut instructions = Vec::new();
     let state = ParseState::Idle;
@@ -72,13 +112,22 @@ impl Parser {
       if state == ParseState::Idle {
         let raw = token.string.to_lowercase();
         if raw == "ld" {
-          let op1 = self.advance().unwrap().string.to_owned();
-          let _comma = self.advance().unwrap().string.to_owned();
+          let next_token =  self.advance().unwrap();
+
+          let dest = if Self::matches(next_token, TokenType::Identifier) {
+            Operand::Register(next_token.string.parse().unwrap())
+          } else if Self::matches(next_token, TokenType::SBracketOpen) {
+            self.parse_indirect().unwrap()
+          } else {
+            panic!("Unexpected destination operand: {:?}", next_token);
+          };
+
+          let _comma = self.advance().unwrap();          
           let op2 = self.advance().unwrap().string.to_owned();
-            let inst = Instruction::Ld {
-              dest: Operand::Register(op1.parse().unwrap()),
-              src:  Operand::Imm8(
-                u8::from_str_radix(&op2, 16)
+          let inst = Instruction::Ld {
+            dest,
+            src:  Operand::Imm8(
+              u8::from_str_radix(&op2, 16)
                 .unwrap()
               )
             };
@@ -94,7 +143,25 @@ impl Parser {
 #[cfg(test)]
 mod tests {
   use super::*;
-   #[test]
+  #[test]
+  fn test_parser_indirect_addressing() {
+   let source = "LD [HL], $42";
+   let mut lex = Lexer::new();
+   let tokens = lex.tokenize(source);
+   let mut parser = Parser::new(Some(tokens));
+   let instructions = parser.parse();
+   for (i, inst) in instructions.iter().enumerate() {
+     assert_eq!(
+       *inst,
+       Instruction::Ld{
+         dest: Operand::Indirect(Register16::HL), 
+         src: Operand::Imm8(0x42 + (i as u8))
+       }
+     );
+   }
+
+  }
+  #[test]
   fn test_parser_one_multi_line_code() {
     let source = "
     LD B, $41

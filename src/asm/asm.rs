@@ -30,8 +30,17 @@ impl Asm {
 
 fn encode_ld(dest: &Operand, src: &Operand, out: &mut Vec<u8>) {
   match dest {
-    Operand::Register(Register::A) => {
-      out.push(0x3e);
+    Operand::Register(reg) => {
+      match reg {
+        Register::B => out.push(0x06),
+        Register::C => out.push(0x0e),
+        Register::D => out.push(0x16),
+        Register::E => out.push(0x1e),
+        Register::H => out.push(0x26),
+        Register::L => out.push(0x2e),
+        Register::A => out.push(0x3e),
+        Register::F => panic!("LD F, d8 is not supported"),
+      }
       match src {
         Operand::Imm8(val) => {
           out.push(*val);
@@ -46,6 +55,34 @@ fn encode_ld(dest: &Operand, src: &Operand, out: &mut Vec<u8>) {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn test_asm_encode_multi_line() {
+    let source = "
+    LD B, $41
+    LD C, $42
+    LD D, $43
+    LD E, $44
+    LD H, $45
+    LD L, $46
+    LD A, $47
+    ";
+ 
+    let mut asm = Asm::from_string(source);
+    match asm.encode() {
+      Ok(val) => assert_eq!(val,vec![
+        0x06, 0x41, // LD B, $41
+        0x0E, 0x42, // LD C, $42
+        0x16, 0x43, // LD D, $43
+        0x1E, 0x44, // LD E, $44
+        0x26, 0x45, // LD H, $45
+        0x2E, 0x46, // LD L, $46
+        0x3E, 0x47, // LD A, $47
+      ]),
+      Err(_) => panic!("[TEST] decode failed at 'test_asm_decode_single_line'")
+    }
+ 
+  }
 
   #[test]
   fn test_asm_encode_single_line() {

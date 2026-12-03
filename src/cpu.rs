@@ -288,9 +288,9 @@ mod tests {
   fn test_execute_ld_hl_d8() {
     let mut cpu = Cpu::init();
     let mut bus = Bus::new();
-    // let program = Asm::from_string("LD [HL], $42").encode().unwrap();
+    let program = Asm::from_string("LD [HL], $42").encode().unwrap();
     //panic!("{:?}, {:?}", program, [0x36, 0x42]);
-    let program = [0x36, 0x42];
+    // let program = [0x36, 0x42];
     bus.load_program(&program, 0x0100);
     cpu.set_reg(Reg::H, RegVal::Byte(0x12));
     cpu.set_reg(Reg::L, RegVal::Byte(0x34));

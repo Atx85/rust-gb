@@ -5,7 +5,9 @@ pub enum TokenType {
   Unknown,
   Identifier,
   Comma,
-  HexLiteral
+  HexLiteral,
+  SBracketOpen,
+  SBracketClose
 }
 
 #[derive(PartialEq, Debug)]
@@ -64,18 +66,26 @@ impl Lexer {
           state = LexState::InProgress;
           token_type = Some(TokenType::HexLiteral);
           token_start = self.pos;
+        } else if ch == '[' {
+          state = LexState::InProgress;
+          token_type = Some(TokenType::SBracketOpen);
+          token_start = self.pos;
+        } else if ch == ']' {
+          state = LexState::InProgress;
+          token_type = Some(TokenType::SBracketClose);
+          token_start = self.pos;
         }
         else if ch.is_ascii_alphabetic() {
           state = LexState::InProgress;
           token_type = Some(TokenType::Identifier);
           token_start = self.pos;
         }
+
       }
       if state == LexState::InProgress {
         if let Some(ref token_kind) = token_type {
 
           if *token_kind == TokenType::Comma {
-            // token.push(ch);
             self.chop(src);
             tokens.push(Token::new(
                 *token_kind, 
@@ -88,6 +98,34 @@ impl Lexer {
             state = LexState::Idle;
             continue;
           }
+          if *token_kind == TokenType::SBracketOpen {
+            self.chop(src);
+            tokens.push(Token::new(
+                *token_kind, 
+                token_start, 
+                1, 
+                "[".to_string()
+                ));
+            token.clear();
+            token_type = None;
+            state = LexState::Idle;
+            continue;
+          }
+
+          if *token_kind == TokenType::SBracketClose {
+            self.chop(src);
+            tokens.push(Token::new(
+                *token_kind, 
+                token_start, 
+                1, 
+                "]".to_string()
+                ));
+            token.clear();
+            token_type = None;
+            state = LexState::Idle;
+            continue;
+          }
+
 
           if *token_kind == TokenType::Identifier {
             if let Some(peeked) = self.peek(src) {
@@ -142,7 +180,20 @@ impl Lexer {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn test_lex_indirect_adddressing() {
+    let source = "LD [HL], $42";
+    let mut lex = Lexer::new();
+    let tokens = lex.tokenize(source);
+    assert_eq!(tokens[0], Token::new(TokenType::Identifier, 0, 2, "LD".to_string()));
+    assert_eq!(tokens[1], Token::new(TokenType::SBracketOpen, 3, 1, "[".to_string()));
+    assert_eq!(tokens[2], Token::new(TokenType::Identifier, 4, 2, "HL".to_string()));
+    assert_eq!(tokens[3], Token::new(TokenType::SBracketClose, 6, 1, "]".to_string()));
+    assert_eq!(tokens[4], Token::new(TokenType::Comma, 7, 1, ",".to_string()));
+    assert_eq!(tokens[5], Token::new(TokenType::HexLiteral, 9, 2, 42.to_string()));
 
+    //panic!("{:?}, {:?}", program, [0x36, 0x42]);
+  }
   #[test]
   fn test_lex_one_line_code() {
     let source = "LD A, $FF";

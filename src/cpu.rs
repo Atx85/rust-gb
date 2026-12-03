@@ -232,6 +232,7 @@ impl Cpu {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::asm::asm::Asm;
 
   #[test]
   fn test_set_reg_pairs() {
@@ -287,6 +288,8 @@ mod tests {
   fn test_execute_ld_hl_d8() {
     let mut cpu = Cpu::init();
     let mut bus = Bus::new();
+    // let program = Asm::from_string("LD [HL], $42").encode().unwrap();
+    //panic!("{:?}, {:?}", program, [0x36, 0x42]);
     let program = [0x36, 0x42];
     bus.load_program(&program, 0x0100);
     cpu.set_reg(Reg::H, RegVal::Byte(0x12));
